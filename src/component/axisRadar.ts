@@ -10,17 +10,8 @@ export type AxisRadarOptions = AxisOptions & {
   };
 };
 
-// Maps an angle into [-π/2, 3π/2). Orientations which only differ by full
-// turns then resolve to the same direction, title transform and title spacing.
-function normalizeOrientation(orientation: number) {
-  return (
-    orientation -
-    Math.PI * 2 * Math.floor((orientation + Math.PI / 2) / (Math.PI * 2))
-  );
-}
-
 function inferTitleTransform(orientation: number) {
-  const internalOrientation = normalizeOrientation(orientation);
+  const internalOrientation = orientation % (Math.PI * 2);
 
   if (internalOrientation === Math.PI / 2) {
     return { titleTransform: 'translate(0, 50%)' };
@@ -61,18 +52,12 @@ function inferAxisStyle(
 }
 
 export const AxisRadar: GCC<AxisRadarOptions> = (options) => {
-  const { important = {}, orientation, ...restOptions } = options;
-  // The angle of this axis, in a range the axis can compare against directly.
-  const internalOrientation =
-    typeof orientation === 'number'
-      ? normalizeOrientation(orientation)
-      : orientation;
+  const { important = {}, ...restOptions } = options;
   return (context) => {
     const { theme, coordinate, scales } = context;
     return LinearAxis({
       ...restOptions,
-      orientation: internalOrientation,
-      ...inferTitleTransform(internalOrientation as number),
+      ...inferTitleTransform(options.orientation),
       important: {
         ...inferAxisStyle(options, theme, coordinate, scales),
         ...important,
