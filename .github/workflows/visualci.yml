@@ -1,0 +1,54 @@
+name: VisualCI
+
+# Runs the static chart tests (every example in __tests__/plots/static) with
+# their SVG snapshots cleared, so each chart is drawn by this commit's code,
+# turns the SVGs into PNGs and sends them to VisualCI, which shows the charts a
+# pull request changes for review.
+on:
+  push:
+    branches: [v5]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visualci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  charts:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install
+        run: |
+          npm install -g pnpm@10
+          pnpm install
+      - name: Draw every chart with this commit's code
+        run: |
+          find __tests__/integration/snapshots/static -name '*.svg' -delete
+          TZ=Asia/Shanghai pnpm exec vitest run __tests__/integration/spec-static.spec.ts || echo "some chart tests failed"
+        env:
+          HOME: /root
+          # The snapshot matcher refuses to write a missing snapshot when CI is "true".
+          CI: "false"
+      - name: SVG to PNG
+        run: |
+          mkdir -p /tmp/pw && cp scripts/visualci/render.mjs /tmp/pw/
+          cd /tmp/pw && npm init -y >/dev/null && npm i --no-audit --no-fund playwright@1.65.2 >/dev/null
+          node /tmp/pw/render.mjs "$GITHUB_WORKSPACE/__tests__/integration/snapshots/static" "$GITHUB_WORKSPACE/visualci-out"
+        env:
+          HOME: /root
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
